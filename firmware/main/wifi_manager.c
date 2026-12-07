@@ -11,7 +11,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/timers.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 #include "wifi_manager.h"
 
@@ -20,6 +23,11 @@
 #define RETRY_COUNT_MAX    CONFIG_WIFI_MAXIMUM_RETRY
 ESP_EVENT_DEFINE_BASE(WIFI_MANAGER_EVENT);
 #define WIFI_RETRY_EVENT 0
+
+static uint32_t s_disconnect_count = 0;
+static bool s_wifi_associated = false;
+static portMUX_TYPE s_count_lock =
+    portMUX_INITIALIZER_UNLOCKED;
 
 static const char *TAG = "WIFI_MANAGER";
 static EventGroupHandle_t s_wifi_event_group;
@@ -75,6 +83,7 @@ static void wifi_event_handler(
     } else if (event_base == WIFI_EVENT &&
                event_id == WIFI_EVENT_STA_CONNECTED) {
 
+        s_wifi_associated = true;
         ESP_LOGI(TAG, "Connected to AP");
         
     } else if (event_base == WIFI_EVENT &&
@@ -92,6 +101,12 @@ static void wifi_event_handler(
             {
                 ESP_LOGE(TAG, "Failed to start retry timer");
             }
+        }
+        if (s_wifi_associated) {
+            s_wifi_associated = false;
+            taskENTER_CRITICAL(&s_count_lock);
+            s_disconnect_count++;
+            taskEXIT_CRITICAL(&s_count_lock);
         }
     } else if (event_base == IP_EVENT &&
                event_id == IP_EVENT_STA_GOT_IP) {
@@ -196,3 +211,16 @@ bool wifi_manager_wait_connected(TickType_t timeout)
     return (bits & WIFI_CONNECTED_BIT) != 0;
 }
 
+
+uint32_t wifi_manager_get_disconnect_count(void)
+{
+    uint32_t count;
+
+    taskENTER_CRITICAL(&s_count_lock);
+
+    count = s_disconnect_count;
+
+    taskEXIT_CRITICAL(&s_count_lock);
+
+    return count;
+}

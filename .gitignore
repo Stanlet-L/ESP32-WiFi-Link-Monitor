@@ -1,16 +1,44 @@
+
+# ============================
 # ESP-IDF
+# ============================
+
 firmware/build/
 firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/managed_components/
 
+
+# ============================
 # Python
+# ============================
+
+.venv/
+venv/
 __pycache__/
 *.pyc
-.venv/
+.pytest_cache/
 
-# Environment
+
+# ============================
+# Sensitive information
+# ============================
+
 .env
 
-# Private experiment data
+
+# ============================
+# Experiment results
+# ============================
+
 results/raw/
+
+
+# ============================
+# Operating system files
+# ============================
+
+.DS_Store
+Thumbs.db
+/baseline.zip
+/baseline.zip

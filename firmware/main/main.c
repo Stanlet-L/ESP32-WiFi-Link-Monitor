@@ -8,7 +8,6 @@
 
 #include "wifi_manager.h"
 #include "udp_server.h"
-git status
 
 static const char *TAG = "MAIN";
 

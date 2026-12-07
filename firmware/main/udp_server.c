@@ -11,6 +11,7 @@
 #include "esp_event.h"
 #include "esp_wifi.h"
 #include "esp_vfs_eventfd.h"
+#include "esp_timer.h"
 
 #include "lwip/sockets.h"
 #include "lwip/inet.h"
@@ -19,8 +20,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "udp_server.h"
 #include "wifi_manager.h"
+#include "udp_server.h"
+#include "protocol.h"
+
 
 #define RX_BUFFER_SIZE       128
 #define UDP_TASK_STACK_SIZE  4096
@@ -248,10 +251,7 @@ static void udp_server_run(void)
                                &addr_len);
 
 
-            // TODO 2:
-            // Check receive result.
-            // EAGAIN / EWOULDBLOCK: continue.
-            // Other errors: log and break.
+            
             if (len < 0) {
                 if (errno == EAGAIN ||
                     errno == EWOULDBLOCK ||
@@ -260,34 +260,132 @@ static void udp_server_run(void)
                 ESP_LOGE(TAG, "recvfrom failed: errno %d", errno);
                 break;
             }
-            ESP_LOGI(TAG, "Received %zd bytes", len);
 
-            // TODO 3:
-            // Check Wi-Fi connection again.
-            // Break if disconnected.
+            /* =============================
+             * TODO 1
+             * Record RX timestamp
+             * ============================= */
+
+            uint64_t rx_timestamp = esp_timer_get_time();
+
+
+            // Record current ESP32 time in microseconds.
+
+
+            /* =============================
+             * TODO 2
+             * Validate request
+             * ============================= */
+
+            // Check whether rx_buffer is a valid request.
+            // If invalid, discard it and continue.
+            if(!protocol_validate_request(rx_buffer,len)){
+                ESP_LOGD(TAG, "Invalid request discarded");
+                continue;
+            }
+
+            /* =============================
+             * 4.6 Collect measurement data
+             * ============================= */
+
+            probe_metrics_t metrics = {0};
+
+
+            /* =============================
+             * TODO 3
+             * Store RX timestamp
+             * ============================= */
+
+            // Store the recorded RX timestamp in metrics.
+            metrics.rx_timestamp = rx_timestamp;
+
+
+            /* =============================
+             * TODO 4
+             * Get RSSI and Wi-Fi channel
+             * ============================= */
+
+            wifi_ap_record_t ap_info = {0};
+
+            // Call ESP-IDF API to obtain AP information.
+            //
+            // If successful:
+            //   Set ap_info_valid to true.
+            //   Store RSSI.
+            //   Store primary channel.
+            //
+            // If unsuccessful:
+            //   Keep the default values.
+            esp_err_t ret = esp_wifi_sta_get_ap_info(&ap_info);
+            if (ret == ESP_OK){
+                metrics.ap_info_valid = true;
+                metrics.rssi = ap_info.rssi;
+                metrics.channel = ap_info.primary;
+            }
+
+
+            /* =============================
+             * TODO 5
+             * Get disconnect count
+             * ============================= */
+
+            // Obtain the cumulative disconnect count
+            // from wifi_manager.
+            metrics.disconnect_count = 
+                wifi_manager_get_disconnect_count();
+
+
+            /* Check connection before responding */
+
             if (!wifi_manager_wait_connected(0)) {
                 break;
             }
 
 
-            // TODO 4:
-            // Echo the received data using sendto().
-            // Store the sent length in sent.
+            /* =============================
+             * TODO 6
+             * Record TX timestamp
+             * ============================= */
+
+            // Record current time in metrics.
+            metrics.tx_timestamp = esp_timer_get_time();
+
+
+
+            /* =============================
+             * TODO 7
+             * Generate response in-place
+             * ============================= */
+
+            bool response_ready = protocol_make_response(rx_buffer,
+                                                        len,
+                                                        &metrics);
+
+            // Replace the value of response_ready
+            // with the result of the protocol function.
+            //
+            // Convert rx_buffer from a Request
+            // into a Response using metrics.
+
+
+            if (!response_ready) {
+                continue;
+            }
+
+
+            /* =============================
+             * 4.7 Send response
+             * ============================= */
+
             ssize_t sent = sendto(
                 sock,
                 rx_buffer,
-                len,
+                PROTOCOL_PACKET_SIZE,
                 0,
                 (struct sockaddr *)&source_addr,
                 addr_len
             );
 
-
-            // TODO 5:
-            // Check send result.
-            // Temporary send errors: continue.
-            // Other socket errors: log and break.
-            // Verify sent == len.
             if (sent < 0) {
 
                 if (errno == EAGAIN ||
@@ -296,7 +394,9 @@ static void udp_server_run(void)
                     errno == ENOMEM ||
                     errno == EINTR) {
 
-                    ESP_LOGW(TAG, "Temporary send failure");
+                    ESP_LOGW(TAG,
+                            "Temporary sendto failure: errno %d",
+                            errno);                    
                     continue;
                 }
 
@@ -304,11 +404,11 @@ static void udp_server_run(void)
                 break;
             }
 
-            if (sent != len) {
-                ESP_LOGE(TAG, "Unexpected send length");
+            if (sent != PROTOCOL_PACKET_SIZE) {
+                ESP_LOGE(TAG, "Unexpected response length: %zd",sent);
                 break;
             }
-            ESP_LOGI(TAG, "Echoed %zd bytes", sent);
+            ESP_LOGD(TAG, "Response sent: %zd bytes", sent);
         }
     }
 
