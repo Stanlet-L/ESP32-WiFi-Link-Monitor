@@ -40,5 +40,5 @@ results/raw/
 
 .DS_Store
 Thumbs.db
-/baseline.zip
-/baseline.zip
+/tests/
+/data/
