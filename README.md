@@ -144,7 +144,7 @@ python3 pc_client/client.py <ESP32_IP>
 Example measurement (replace the IP and environmental details):
 
 ```bash
-python3 pc_client/client.py 192.168.1.100 \
+python3 pc_client/client.py xxx.xxx.x.xxx \
     --count 300 --interval 1.0 --timeout 0.8 \
     --environment indoor_los --distance 4.2 --trial 1 \
     --pc-link ethernet --notes "site=S01; position=P05; AP=AP01"
@@ -188,22 +188,6 @@ Recompute summaries and plots without communicating with the ESP32:
 ```bash
 python3 pc_client/analysis.py results/raw/<run_directory>
 ```
-
-## Testing
-
-Run the host-side tests (no ESP32 required):
-
-```bash
-python3 -m unittest discover -s pc_client -p 'test_client.py' -v
-```
-
-The mock UDP test exercises on-time replies, timeouts, duplicates, late and invalid responses, missing AP information, disconnect observations and offline analysis. For a hardware smoke test:
-
-```bash
-python3 tests/test_esp32.py <ESP32_IP> --count 20
-```
-
-`tests/test_invalid_packet.py` exercises malformed requests; review its hard-coded target settings before running. `tests/test_echo.py` is a legacy echo-stage test and is not compatible with the current binary protocol. The presence of these tests does not imply a fresh successful hardware or CI run.
 
 ## Research direction and limitations
 
